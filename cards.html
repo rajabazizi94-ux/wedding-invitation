@@ -1,0 +1,588 @@
+
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wedding Guest Cards</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#f5f1e8;
+  color:#29251d;
+}
+
+header{
+  background:#171717;
+  color:#d8b45a;
+  padding:20px;
+  text-align:center;
+}
+
+.container{
+  max-width:900px;
+  margin:20px auto;
+  padding:12px;
+}
+
+.box{
+  background:white;
+  padding:18px;
+  margin-bottom:15px;
+  border-radius:12px;
+  box-shadow:0 2px 8px #0001;
+}
+
+input,button{
+  padding:12px;
+  border-radius:7px;
+  font-size:15px;
+}
+
+input{
+  width:100%;
+  border:1px solid #ccc;
+  margin:8px 0;
+}
+
+button{
+  border:0;
+  background:#b99743;
+  color:white;
+  font-weight:bold;
+  margin:5px 3px;
+  cursor:pointer;
+}
+
+button.dark{background:#222}
+button:disabled{opacity:.5}
+
+.guest{
+  border:1px solid #ddd;
+  padding:13px;
+  border-radius:9px;
+  margin:10px 0;
+}
+
+.hidden{display:none!important}
+#message{color:#b3261e}
+
+#cardPreview{
+  background:#171717;
+  color:#f4dfaa;
+  border:5px double #d7b56d;
+  border-radius:15px;
+  padding:25px 15px;
+  text-align:center;
+  max-width:390px;
+  margin:20px auto;
+}
+
+#cardPreview h1{
+  font-family:Georgia,serif;
+  font-size:34px;
+  margin:12px 0;
+}
+
+#qrBox{
+  background:white;
+  display:inline-block;
+  padding:12px;
+  margin:15px auto;
+}
+
+#qrBox img,#qrBox canvas{
+  display:block;
+  max-width:100%;
+}
+
+@media print{
+  body{background:white}
+  header,#loginBox,#guestList,.no-print{
+    display:none!important;
+  }
+  .container{margin:0;padding:0}
+  #printArea{
+    display:block!important;
+    width:100%;
+  }
+  #cardPreview{
+    margin:25mm auto;
+    page-break-inside:avoid;
+    -webkit-print-color-adjust:exact;
+    print-color-adjust:exact;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h2>WEDDING GUEST CARDS</h2>
+<p>John & Maria | 01 January 2027</p>
+</header>
+
+<div class="container">
+
+<div class="box" id="loginBox">
+<h3>Admin Login</h3>
+<input id="email" type="email" placeholder="Admin email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">LOGIN</button>
+<p id="message"></p>
+</div>
+
+<div id="main" class="hidden">
+
+<div class="box">
+<h3>Karibu Admin</h3>
+<p id="adminEmail"></p>
+<button class="dark" onclick="logout()">LOGOUT</button>
+</div>
+
+<div class="box" id="guestList">
+<h3>Orodha ya Wageni</h3>
+<input id="search"
+placeholder="Tafuta mgeni kwa jina au simu..."
+oninput="filterGuests()">
+
+<p id="loading">Inapakia wageni...</p>
+<div id="guests"></div>
+</div>
+
+<div class="box hidden" id="printArea">
+
+<div id="cardPreview">
+<p>WEDDING INVITATION</p>
+
+<h1>John & Maria</h1>
+
+<p>Wanakualika kusherehekea nao siku yao ya harusi</p>
+
+<h2>01 JANUARY 2027</h2>
+
+<hr>
+
+<p>MWALIKO WAKO WA KIPEKEE</p>
+
+<div id="qrBox"></div>
+
+<p>Onyesha QR CODE hii mlangoni</p>
+
+<p>RSVP: 0692469314</p>
+
+</div>
+</div>
+
+<div class="box hidden no-print" id="printButtons">
+
+<button onclick="downloadCard()">
+DOWNLOAD CARD
+</button>
+
+<button onclick="window.print()">
+CHAPISHA / SAVE PDF
+</button>
+
+<button class="dark" onclick="closeCard()">
+FUNGA KADI
+</button>
+
+</div>
+
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<script type="module">
+
+import {initializeApp}
+from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+
+import {
+getAuth,
+signInWithEmailAndPassword,
+signOut,
+onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+import {
+getFirestore,
+collection,
+getDocs,
+doc,
+updateDoc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+
+const firebaseConfig={
+apiKey:"AIzaSyDeLmLxkA4tyR93xjIVnacyoawdArIpy8M",
+authDomain:"electronic-card-rj.firebaseapp.com",
+projectId:"electronic-card-rj",
+storageBucket:"electronic-card-rj.firebasestorage.app",
+messagingSenderId:"391387800295",
+appId:"1:387800295:web:203416445ff5076480f842",
+measurementId:"G-T7QXZ7HZ3R"
+};
+
+
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const db=getFirestore(app);
+
+const ADMIN_EMAIL="rajabazizi94@gmail.com";
+
+let guests=[];
+
+const nameKeys=[
+"name","fullName","guestName","jina","fullname"
+];
+
+const phoneKeys=[
+"phone","mobile","telephone","simu","phoneNumber"
+];
+
+
+function findKey(data,keys){
+return keys.find(k=>Object.hasOwn(data,k))||null;
+}
+
+
+function guestName(data){
+const key=findKey(data,nameKeys);
+return key?data[key]:"Hakuna jina";
+}
+
+
+function guestPhone(data){
+const key=findKey(data,phoneKeys);
+return key?data[key]:"-";
+}
+
+
+// ADMIN LOGIN
+
+window.login=async function(){
+
+const email=document.getElementById("email").value.trim();
+const password=document.getElementById("password").value;
+
+try{
+
+await signInWithEmailAndPassword(auth,email,password);
+
+document.getElementById("message").textContent="";
+
+}catch(error){
+
+document.getElementById("message").textContent=
+"Login imeshindikana: "+error.message;
+
+}
+
+};
+
+
+// LOGOUT
+
+window.logout=async function(){
+await signOut(auth);
+};
+
+
+// AUTHENTICATION
+
+onAuthStateChanged(auth,async user=>{
+
+if(user && user.email &&
+user.email.toLowerCase()===ADMIN_EMAIL.toLowerCase()){
+
+document.getElementById("loginBox").classList.add("hidden");
+
+document.getElementById("main").classList.remove("hidden");
+
+document.getElementById("adminEmail").textContent=user.email;
+
+await loadGuests();
+
+}else{
+
+if(user) await signOut(auth);
+
+document.getElementById("loginBox").classList.remove("hidden");
+
+document.getElementById("main").classList.add("hidden");
+
+}
+
+});
+
+
+// LOAD GUESTS
+
+async function loadGuests(){
+
+const loading=document.getElementById("loading");
+
+loading.textContent="Inapakia wageni...";
+
+try{
+
+const snapshot=await getDocs(collection(db,"guests"));
+
+guests=snapshot.docs.map(item=>({
+id:item.id,
+data:item.data()
+}));
+
+loading.textContent=guests.length?
+"Jumla ya wageni: "+guests.length:
+"Hakuna wageni waliopatikana.";
+
+showGuests(guests);
+
+}catch(error){
+
+loading.textContent="Hitilafu: "+error.message;
+
+}
+
+}
+
+
+// SHOW GUESTS
+
+function showGuests(list){
+
+const area=document.getElementById("guests");
+
+area.innerHTML="";
+
+list.forEach(guest=>{
+
+const item=document.createElement("div");
+
+item.className="guest";
+
+const name=document.createElement("strong");
+
+name.textContent=guestName(guest.data);
+
+const phone=document.createElement("p");
+
+phone.textContent="Simu: "+guestPhone(guest.data);
+
+const button=document.createElement("button");
+
+button.textContent="TENGENEZA KADI + QR";
+
+button.onclick=()=>createGuestCard(guest.id);
+
+item.append(name,phone,button);
+
+area.appendChild(item);
+
+});
+
+}
+
+
+// SEARCH GUESTS
+
+window.filterGuests=function(){
+
+const term=document.getElementById("search").value.toLowerCase();
+
+const filtered=guests.filter(g=>
+
+String(guestName(g.data)).toLowerCase().includes(term) ||
+
+String(guestPhone(g.data)).toLowerCase().includes(term)
+
+);
+
+showGuests(filtered);
+
+};
+
+
+// GENERATE UNIQUE QR TOKEN
+
+function makeToken(){
+
+const bytes=new Uint8Array(32);
+
+crypto.getRandomValues(bytes);
+
+return Array.from(bytes)
+.map(b=>b.toString(16).padStart(2,"0"))
+.join("");
+
+}
+
+
+// CREATE GUEST CARD
+
+async function createGuestCard(id){
+
+const guest=guests.find(g=>g.id===id);
+
+if(!guest)return;
+
+try{
+
+let token=guest.data.qrToken;
+
+if(!token){
+
+token=makeToken();
+
+await updateDoc(doc(db,"guests",id),{
+
+qrToken:token,
+
+qrCreatedAt:new Date().toISOString()
+
+});
+
+guest.data.qrToken=token;
+
+}
+
+
+// QR LINK
+
+const scannerURL=new URL(
+"gate.html",
+window.location.href
+);
+
+scannerURL.searchParams.set("token",token);
+
+
+// CREATE QR CODE
+
+const qrBox=document.getElementById("qrBox");
+
+qrBox.innerHTML="";
+
+new QRCode(qrBox,{
+
+text:scannerURL.href,
+
+width:220,
+
+height:220,
+
+colorDark:"#000000",
+
+colorLight:"#ffffff",
+
+correctLevel:QRCode.CorrectLevel.H
+
+});
+
+
+// SHOW CARD
+
+document.getElementById("printArea")
+.classList.remove("hidden");
+
+document.getElementById("printButtons")
+.classList.remove("hidden");
+
+document.getElementById("printArea").scrollIntoView({
+
+behavior:"smooth"
+
+});
+
+
+}catch(error){
+
+alert("Imeshindikana kutengeneza QR: "+error.message);
+
+}
+
+}
+
+
+// DOWNLOAD CARD AS PNG
+
+window.downloadCard=async function(){
+
+const card=document.getElementById("cardPreview");
+
+const button=document.querySelector(
+'#printButtons button'
+);
+
+try{
+
+if(typeof html2canvas==="undefined"){
+
+throw new Error("Huduma ya kupakua haijapakia. Angalia intaneti.");
+
+}
+
+button.disabled=true;
+
+button.textContent="INAPAKUA...";
+
+const canvas=await html2canvas(card,{
+
+backgroundColor:"#171717",
+
+scale:3,
+
+useCORS:true
+
+});
+
+const link=document.createElement("a");
+
+link.download="John-and-Maria-Wedding-Card.png";
+
+link.href=canvas.toDataURL("image/png");
+
+link.click();
+
+}catch(error){
+
+alert("Imeshindikana kupakua kadi: "+error.message);
+
+}finally{
+
+button.disabled=false;
+
+button.textContent="DOWNLOAD CARD";
+
+}
+
+};
+
+
+// CLOSE CARD
+
+window.closeCard=function(){
+
+document.getElementById("printArea")
+.classList.add("hidden");
+
+document.getElementById("printButtons")
+.classList.add("hidden");
+
+};
+
+</script>
+
+</body>
+</html>
