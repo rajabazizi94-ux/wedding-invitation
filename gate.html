@@ -1,0 +1,225 @@
+
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wedding Gate Scanner</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#f4f0e7;
+ font-family:Arial,sans-serif;color:#222;
+}
+header{
+ background:#171717;color:#e4c477;
+ padding:22px;text-align:center;
+}
+main{max-width:520px;margin:20px auto;padding:14px}
+.panel{
+ background:white;padding:20px;
+ border-radius:14px;
+ box-shadow:0 3px 12px #0001;
+}
+button{
+ background:#b99743;color:white;
+ border:0;padding:14px;border-radius:8px;
+ font-size:16px;font-weight:bold;width:100%;
+ margin:8px 0;
+}
+#reader{width:100%;margin:15px auto}
+#result{
+ padding:20px;border-radius:12px;
+ margin-top:15px;text-align:center;
+ font-size:18px;font-weight:bold;
+ display:none;
+}
+.success{background:#d8f5df;color:#12632c}
+.error{background:#ffe0e0;color:#a00000}
+.info{background:#fff0c2;color:#765300}
+.small{font-size:13px;color:#666;text-align:center}
+</style>
+</head>
+<body>
+
+<header>
+<h2>JOHN & MARIA</h2>
+<p>WEDDING GATE SCANNER</p>
+</header>
+
+<main>
+<div class="panel">
+<h3>Karibu Mlinzi</h3>
+<p>Scan QR Code ya mgeni ili kuthibitisha ruhusa ya kuingia.</p>
+
+<button id="startBtn">ANZA KUSCAN</button>
+<button id="stopBtn" style="background:#333">SIMAMISHA KAMERA</button>
+
+<div id="reader"></div>
+<div id="result"></div>
+<p class="small">Scanner ya mlango wa harusi • 01 January 2027</p>
+</div>
+</main>
+
+<script type="module">
+import {initializeApp}
+from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+
+import {getFirestore,collection,getDocs,doc,
+ runTransaction,serverTimestamp}
+from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+import {getAuth,onAuthStateChanged}
+from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const firebaseConfig={
+ apiKey:"AIzaSyDeLmLxkA4tyR93xjIVnacyoawdArIpy8M",
+ authDomain:"electronic-card-rj.firebaseapp.com",
+ projectId:"electronic-card-rj",
+ storageBucket:"electronic-card-rj.firebasestorage.app",
+ messagingSenderId:"391387800295",
+ appId:"1:387800295:web:203416445ff5076480f842",
+ measurementId:"G-T7QXZ7HZ3R"
+};
+
+const app=initializeApp(firebaseConfig);
+const db=getFirestore(app);
+const auth=getAuth(app);
+
+let scanner=null;
+let busy=false;
+let lastCode="";
+let lastTime=0;
+
+const result=document.getElementById("result");
+
+function show(message,type){
+ result.style.display="block";
+ result.className=type;
+ result.textContent=message;
+}
+
+async function verifyGuest(raw){
+ if(busy)return;
+ busy=true;
+
+ try{
+  let token=raw.trim();
+
+  // QR lazima iwe na token iliyotengenezwa na mfumo
+  try{
+   const url=new URL(token);
+   token=url.searchParams.get("token")||"";
+  }catch(e){}
+
+  if(!/^[a-f0-9]{64}$/i.test(token)){
+   show("QR SI SAHIHI. HAKUNA RUHUSA YA KUINGIA.","error");
+   return;
+  }
+
+  const snapshot=await getDocs(
+   collection(db,"guests")
+  );
+
+  const match=snapshot.docs.find(d=>
+   d.data().qrToken===token
+  );
+
+  if(!match){
+   show("MGENI HAYUPO KWENYE ORODHA.","error");
+   return;
+  }
+
+  const guestRef=doc(db,"guests",match.id);
+
+  const outcome=await runTransaction(db,async transaction=>{
+   const fresh=await transaction.get(guestRef);
+
+   if(!fresh.exists())return {status:"missing"};
+
+   const data=fresh.data();
+
+   if(data.checkedIn===true || data.attended===true ||
+      data.attendance==="Attended"){
+    return {status:"used",data};
+   }
+
+   transaction.update(guestRef,{
+    checkedIn:true,
+    checkedInAt:serverTimestamp()
+   });
+
+   return {status:"accepted",data};
+  });
+
+  const data=outcome.data||match.data();
+
+  const name=data.name||data.fullName||
+    data.guestName||"Mgeni";
+
+  if(outcome.status==="accepted"){
+   show("✓ AMEKUBALIWA: "+name+
+    " — KARIBU KWENYE HARUSI!","success");
+  }else if(outcome.status==="used"){
+   show("⚠ TAYARI AMEINGIA: "+name,"error");
+  }else{
+   show("MGENI HAYUPO KWENYE ORODHA.","error");
+  }
+
+ }catch(error){
+  show("HITILAFU: "+error.message,"error");
+ }finally{
+  busy=false;
+ }
+}
+
+async function startScanner(){
+ if(!window.Html5Qrcode){
+  show("Scanner haijapakia. Angalia intaneti.","error");
+  return;
+ }
+
+ try{
+  if(!scanner)scanner=new Html5Qrcode("reader");
+
+  await scanner.start(
+   {facingMode:"environment"},
+   {fps:10,qrbox:{width:240,height:240}},
+   async decoded=>{
+    const now=Date.now();
+    if(decoded===lastCode && now-lastTime<4000)return;
+    lastCode=decoded;
+    lastTime=now;
+    await verifyGuest(decoded);
+   },
+   ()=>{}
+  );
+
+  show("KAMERA IMEWASHWA. ELEKEZA KWENYE QR.","info");
+
+ }catch(error){
+  show("Imeshindikana kuwasha kamera: "+error,"error");
+ }
+}
+
+async function stopScanner(){
+ if(scanner && scanner.isScanning){
+  await scanner.stop();
+  show("Kamera imesimamishwa.","info");
+ }
+}
+
+document.getElementById("startBtn").onclick=startScanner;
+document.getElementById("stopBtn").onclick=stopScanner;
+
+// Kwa sasa tunahitaji mlinzi awe ameingia kwa akaunti
+// ya Firebase iliyoidhinishwa na sheria za Firestore.
+onAuthStateChanged(auth,user=>{
+ if(!user){
+  show("MLINZI ANAHITAJI KUINGIA KWANZA KWA AKAUNTI ILIYOIDHINISHWA.","error");
+ }
+});
+</script>
+</body>
+</html>
