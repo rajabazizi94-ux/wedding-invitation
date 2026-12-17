@@ -1,0 +1,99 @@
+
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>John & Maria RSVP</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#101010;color:#f4d47c;font-family:Arial}
+.container{max-width:450px;margin:25px auto;padding:25px;border:2px solid #c9a646;border-radius:16px;text-align:center}
+h1{font-family:Georgia,serif}
+p{color:#fff0c5}
+input,select,button{width:100%;padding:13px;margin:9px 0;border-radius:7px;border:1px solid #c9a646;font-size:16px}
+button{background:#c9a646;color:#151515;font-weight:bold}
+</style>
+</head>
+<body>
+<div class="container">
+<h3>YOU ARE INVITED</h3>
+<h1>John & Maria</h1>
+<p>THE WEDDING CELEBRATION</p>
+<h2>01 JANUARY 2027</h2>
+<hr>
+<h2>RSVP</h2>
+<p>Tafadhali thibitisha mahudhurio yako.</p>
+
+<form id="rsvpForm">
+<input id="name" placeholder="Jina lako kamili" required>
+<input id="phone" type="tel" placeholder="Namba ya simu" required>
+<select id="attendance" required>
+<option value="">Je, utahudhuria?</option>
+<option value="Yes">Ndiyo, nitahudhuria</option>
+<option value="No">Hapana, sitahudhuria</option>
+</select>
+<input id="guests" type="number" min="1" max="10" value="1" required>
+<button id="submitBtn" type="submit">TUMA RSVP</button>
+</form>
+<p id="message"></p>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDeLxkA4tyR93xjIVnacyoawdArIpy8M",
+  authDomain: "electronic-card-rj.firebaseapp.com",
+  projectId: "electronic-card-rj",
+  storageBucket: "electronic-card-rj.firebasestorage.app",
+  messagingSenderId: "391387800295",
+  appId: "1:391387800295:web:203416445ff5076480f842",
+  measurementId: "G-T7QXZ7HZ3R"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+document.getElementById("rsvpForm").addEventListener("submit", async function(e) {
+  e.preventDefault();
+
+  const button = document.getElementById("submitBtn");
+  const message = document.getElementById("message");
+
+  const name = document.getElementById("name").value.trim();
+  const phone = document.getElementById("phone").value.trim();
+  const attendance = document.getElementById("attendance").value;
+  const guests = Number(document.getElementById("guests").value);
+
+  if (!name || !phone || !attendance || guests < 1 || guests > 10) {
+    message.textContent = "Tafadhali hakiki taarifa zako.";
+    return;
+  }
+
+  button.disabled = true;
+  message.textContent = "Inatuma taarifa...";
+
+  try {
+    await db.collection("guests").add({
+      name: name,
+      phone: phone,
+      attendance: attendance,
+      numberOfGuests: guests,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    message.textContent = "Asante! RSVP yako imepokelewa.";
+    document.getElementById("rsvpForm").reset();
+
+  } catch (error) {
+    console.error(error);
+    message.textContent = "Imeshindikana kutuma. Jaribu tena.";
+  }
+
+  button.disabled = false;
+});
+</script>
+</body>
+</html>
