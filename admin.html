@@ -1,0 +1,462 @@
+
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wedding Admin Dashboard</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#f5f1e8;
+  color:#333;
+}
+header{
+  background:#171717;
+  color:#d8b45a;
+  padding:20px;
+  text-align:center;
+}
+header h2{margin:0}
+.container{
+  max-width:1100px;
+  margin:20px auto;
+  padding:15px;
+}
+.card{
+  background:white;
+  padding:18px;
+  border-radius:12px;
+  margin-bottom:15px;
+  box-shadow:0 2px 8px #0001;
+}
+input,select{
+  width:100%;
+  padding:12px;
+  margin:7px 0 12px;
+  border:1px solid #ccc;
+  border-radius:7px;
+  font-size:15px;
+}
+button{
+  border:0;
+  padding:11px 15px;
+  border-radius:7px;
+  cursor:pointer;
+  margin:4px;
+  font-weight:bold;
+}
+.primary{background:#b99743;color:white}
+.dark{background:#222;color:white}
+.danger{background:#c0392b;color:white}
+.green{background:#218c55;color:white}
+.hidden{display:none}
+.stats{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+}
+.stat{
+  background:#211f1a;
+  color:#e6c46b;
+  text-align:center;
+  padding:18px 5px;
+  border-radius:10px;
+}
+.stat strong{display:block;font-size:25px}
+table{
+  width:100%;
+  border-collapse:collapse;
+  min-width:650px;
+}
+th,td{
+  border-bottom:1px solid #ddd;
+  padding:10px;
+  text-align:left;
+}
+th{background:#211f1a;color:#e6c46b}
+.table-wrap{overflow-x:auto}
+#message{color:#b3261e;font-size:14px}
+@media(max-width:600px){
+ .stats{grid-template-columns:1fr 1fr}
+ .container{padding:9px}
+}
+@media print{
+ header,#loginBox,#searchBox,.no-print{display:none!important}
+ body{background:white}
+ .card{box-shadow:none}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h2>WEDDING ADMIN</h2>
+<p>John & Maria | 01 January 2027</p>
+</header>
+
+<div class="container">
+
+<!-- LOGIN -->
+<div class="card" id="loginBox">
+<h3>Admin Login</h3>
+<label>Email</label>
+<input type="email" id="email" placeholder="Admin email">
+
+<label>Password</label>
+<input type="password" id="password" placeholder="Password">
+
+<button class="primary" onclick="login()">LOGIN</button>
+<p id="message"></p>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard" class="hidden">
+
+<div class="card">
+<h3>Karibu Admin</h3>
+<p id="adminEmail"></p>
+<button class="danger no-print" onclick="logout()">LOGOUT</button>
+</div>
+
+<div class="stats">
+<div class="stat">
+<strong id="total">0</strong>
+Wageni wote
+</div>
+<div class="stat">
+<strong id="yesCount">0</strong>
+Waliothibitisha
+</div>
+<div class="stat">
+<strong id="noCount">0</strong>
+Hawajathibitisha
+</div>
+</div>
+
+<div class="card" id="searchBox">
+<h3>Tafuta Mgeni</h3>
+<input id="search" placeholder="Tafuta jina au simu..." oninput="showGuests()">
+</div>
+
+<div class="card">
+<h3>Orodha ya Wageni</h3>
+<button class="green no-print" onclick="exportCSV()">DOWNLOAD EXCEL</button>
+<button class="dark no-print" onclick="window.print()">PRINT</button>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Jina</th>
+<th>Simu</th>
+<th>Mahudhurio</th>
+<th>Vitendo</th>
+</tr>
+</thead>
+<tbody id="guestRows">
+<tr><td colspan="4">Inapakia...</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+
+<!-- EDIT FORM -->
+<div class="card hidden" id="editBox">
+<h3>Hariri Taarifa za Mgeni</h3>
+<input type="hidden" id="editId">
+
+<label>Jina</label>
+<input id="editName">
+
+<label>Namba ya simu</label>
+<input id="editPhone">
+
+<label>Mahudhurio</label>
+<select id="editAttendance">
+<option value="Ndiyo">Ndiyo</option>
+<option value="Hapana">Hapana</option>
+<option value="Hajasema">Hajasema</option>
+</select>
+
+<button class="primary" onclick="saveEdit()">HIFADHI</button>
+<button class="dark" onclick="closeEdit()">FUTA</button>
+<p id="editMessage"></p>
+</div>
+
+</div>
+
+<script type="module">
+import { initializeApp }
+from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+
+import {
+ getAuth, signInWithEmailAndPassword, signOut,
+ onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+import {
+ getFirestore, collection, getDocs, doc,
+ updateDoc, deleteDoc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// FIREBASE CONFIG
+const firebaseConfig = {
+ apiKey: "AIzaSyDeLmLxkA4tyR93xjIVnacyoawdArIpy8M",
+ authDomain: "electronic-card-rj.firebaseapp.com",
+ projectId: "electronic-card-rj",
+ storageBucket: "electronic-card-rj.firebasestorage.app",
+ messagingSenderId: "391387800295",
+ appId: "1:387800295:web:203416445ff5076480f842",
+ measurementId: "G-T7QXZ7HZ3R"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const ADMIN_EMAIL = "rajabazizi94@gmail.com";
+
+let guests = [];
+let currentUser = null;
+
+const nameKeys = ["name","fullName","guestName","jina","fullname"];
+const phoneKeys = ["phone","mobile","telephone","simu","phoneNumber"];
+const attendanceKeys = [
+ "attendance","attending","status","rsvp","willAttend","mahudhurio"
+];
+
+function findKey(data, keys){
+ return keys.find(k => Object.hasOwn(data,k)) || null;
+}
+
+function getName(data){
+ const key=findKey(data,nameKeys);
+ return key ? data[key] : "Hakuna jina";
+}
+
+function getPhone(data){
+ const key=findKey(data,phoneKeys);
+ return key ? data[key] : "-";
+}
+
+function getAttendance(data){
+ const key=findKey(data,attendanceKeys);
+ if(!key) return "Hajasema";
+ const value=String(data[key]).toLowerCase();
+
+ if(["yes","ndio","true","attending","confirmed","1"].includes(value))
+ return "Ndiyo";
+
+ if(["no","hapana","false","not attending","declined","0"].includes(value))
+ return "Hapana";
+
+ return "Hajasema";
+}
+
+window.login = async function(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ const message=document.getElementById("message");
+
+ message.textContent="";
+
+ if(email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()){
+  message.textContent="Hii si email ya Admin.";
+  return;
+ }
+
+ try{
+  await signInWithEmailAndPassword(auth,email,password);
+ }catch(error){
+  message.textContent="Login imeshindikana: "+error.message;
+ }
+};
+
+window.logout = async function(){
+ await signOut(auth);
+};
+
+onAuthStateChanged(auth,async user=>{
+ currentUser=user;
+
+ if(user && user.email.toLowerCase()===ADMIN_EMAIL.toLowerCase()){
+  document.getElementById("loginBox").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+  document.getElementById("adminEmail").textContent=user.email;
+  await loadGuests();
+ }else{
+  if(user) await signOut(auth);
+  document.getElementById("dashboard").classList.add("hidden");
+  document.getElementById("loginBox").classList.remove("hidden");
+ }
+});
+
+async function loadGuests(){
+ const tbody=document.getElementById("guestRows");
+ tbody.innerHTML="<tr><td colspan='4'>Inapakia wageni...</td></tr>";
+
+ try{
+  const snapshot=await getDocs(collection(db,"guests"));
+  guests=snapshot.docs.map(item=>({
+   id:item.id,
+   data:item.data()
+  }));
+
+  updateStats();
+  showGuests();
+ }catch(error){
+  tbody.innerHTML="<tr><td colspan='4'>Imeshindikana kupakia: "+
+   error.message+"</td></tr>";
+ }
+}
+
+function updateStats(){
+ let yes=0;
+ let no=0;
+
+ guests.forEach(g=>{
+  const status=getAttendance(g.data);
+  if(status==="Ndiyo") yes++;
+  if(status==="Hapana") no++;
+ });
+
+ document.getElementById("total").textContent=guests.length;
+ document.getElementById("yesCount").textContent=yes;
+ document.getElementById("noCount").textContent=no;
+}
+
+window.showGuests=function(){
+ const tbody=document.getElementById("guestRows");
+ const search=document.getElementById("search").value.toLowerCase();
+
+ tbody.innerHTML="";
+
+ const filtered=guests.filter(g=>
+  String(getName(g.data)).toLowerCase().includes(search) ||
+  String(getPhone(g.data)).toLowerCase().includes(search)
+ );
+
+ if(filtered.length===0){
+  tbody.innerHTML="<tr><td colspan='4'>Hakuna mgeni aliyepatikana.</td></tr>";
+  return;
+ }
+
+ filtered.forEach(g=>{
+  const tr=document.createElement("tr");
+
+  const name=document.createElement("td");
+  name.textContent=getName(g.data);
+
+  const phone=document.createElement("td");
+  phone.textContent=getPhone(g.data);
+
+  const status=document.createElement("td");
+  status.textContent=getAttendance(g.data);
+
+  const actions=document.createElement("td");
+
+  const edit=document.createElement("button");
+  edit.className="primary";
+  edit.textContent="Hariri";
+  edit.onclick=()=>openEdit(g.id);
+
+  const del=document.createElement("button");
+  del.className="danger";
+  del.textContent="Futa";
+  del.onclick=()=>removeGuest(g.id);
+
+  actions.append(edit,del);
+  tr.append(name,phone,status,actions);
+  tbody.appendChild(tr);
+ });
+};
+
+window.openEdit=function(id){
+ const guest=guests.find(g=>g.id===id);
+ if(!guest) return;
+
+ document.getElementById("editId").value=id;
+ document.getElementById("editName").value=getName(guest.data);
+ document.getElementById("editPhone").value=getPhone(guest.data);
+ document.getElementById("editAttendance").value=getAttendance(guest.data);
+
+ document.getElementById("editBox").classList.remove("hidden");
+ document.getElementById("editBox").scrollIntoView({behavior:"smooth"});
+};
+
+window.closeEdit=function(){
+ document.getElementById("editBox").classList.add("hidden");
+};
+
+window.saveEdit=async function(){
+ const id=document.getElementById("editId").value;
+ const guest=guests.find(g=>g.id===id);
+ if(!guest) return;
+
+ const data=guest.data;
+ const nameKey=findKey(data,nameKeys)||"name";
+ const phoneKey=findKey(data,phoneKeys)||"phone";
+ const statusKey=findKey(data,attendanceKeys)||"attendance";
+
+ const updates={};
+ updates[nameKey]=document.getElementById("editName").value.trim();
+ updates[phoneKey]=document.getElementById("editPhone").value.trim();
+ updates[statusKey]=document.getElementById("editAttendance").value;
+
+ try{
+  await updateDoc(doc(db,"guests",id),updates);
+  document.getElementById("editMessage").textContent="Taarifa zimehifadhiwa.";
+  await loadGuests();
+  closeEdit();
+ }catch(error){
+  document.getElementById("editMessage").textContent=error.message;
+ }
+};
+
+async function removeGuest(id){
+ if(!confirm("Una uhakika unataka kumfuta mgeni huyu?")) return;
+
+ try{
+  await deleteDoc(doc(db,"guests",id));
+  await loadGuests();
+ }catch(error){
+  alert("Imeshindikana kufuta: "+error.message);
+ }
+}
+
+window.exportCSV=function(){
+ const rows=[["Jina","Simu","Mahudhurio"]];
+
+ guests.forEach(g=>{
+  rows.push([
+   getName(g.data),
+   getPhone(g.data),
+   getAttendance(g.data)
+  ]);
+ });
+
+ const csv=rows.map(row=>
+  row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(",")
+ ).join("\r\n");
+
+ const blob=new Blob(["\uFEFF"+csv],{
+  type:"text/csv;charset=utf-8;"
+ });
+
+ const url=URL.createObjectURL(blob);
+ const link=document.createElement("a");
+ link.href=url;
+ link.download="Orodha_ya_Wageni.csv";
+ link.click();
+ URL.revokeObjectURL(url);
+};
+</script>
+
+</body>
+</html>
